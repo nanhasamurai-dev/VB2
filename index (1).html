@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A Puzzle for You</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Pacifico&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #121213; /* NYT Wordle dark mode background */
+            color: white;
+            overflow: hidden; /* Prevent scroll on confetti */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+        #wordle-container, #surprise-container {
+            transition: opacity 1s ease-in-out;
+            width: 100%;
+            max-width: 500px;
+        }
+        #surprise-container {
+            display: none;
+            background: linear-gradient(135deg, #fce38a, #f38181);
+            min-height: 100vh;
+            overflow-y: auto;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(var(--word-length), minmax(0, 1fr));
+            gap: 5px;
+            width: fit-content;
+            margin: 0 auto;
+        }
+        .grid-cell {
+            width: 62px;
+            height: 62px;
+            border: 2px solid #3a3a3c;
+            font-size: 2rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-transform: uppercase;
+            border-radius: 4px;
+            transition: transform 0.6s ease-in-out;
+            transform-style: preserve-3d;
+        }
+        .grid-cell.correct {
+            background-color: #6aaa64;
+            border-color: #6aaa64;
+            color: white;
+        }
+        .grid-cell.present {
+            background-color: #c9b458;
+            border-color: #c9b458;
+            color: white;
+        }
+        .grid-cell.absent {
+            background-color: #787c7e;
+            border-color: #787c7e;
+            color: white;
+        }
+        .keyboard-container {
+            width: 100%;
+            max-width: 450px;
+            margin: 0 auto;
+        }
+        .keyboard-row {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .key {
+            background-color: #818384;
+            color: white;
+            font-weight: bold;
+            font-size: 0.875rem;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 58px;
+            min-width: 43px;
+        }
+        .key.correct {
+            background-color: #6aaa64;
+        }
+        .key.present {
+            background-color: #c9b458;
+        }
+        .key.absent {
+            background-color: #3a3a3c;
+        }
+        .key.enter, .key.backspace {
+            min-width: 65px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            transform: scale(0.8);
+            animation: pop-in 0.3s forwards;
+        }
+        @keyframes pop-in {
+            to { transform: scale(1); }
+        }
+        .confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999;
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #fce38a;
+            animation: fall linear infinite;
+        }
+        @keyframes fall {
+            0% { transform: translateY(-100px) rotateZ(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotateZ(720deg); opacity: 0; }
+        }
+        .shake-animation {
+            animation: shake 0.5s;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Wordle Section -->
+    <div id="wordle-container" class="flex flex-col items-center justify-center min-h-screen w-full">
+        <h1 class="text-4xl font-bold mb-8 tracking-widest uppercase text-white">Wordle</h1>
+        <div class="grid-container" id="grid">
+            <!-- Grid cells will be generated by JavaScript -->
+        </div>
+        <div class="keyboard-container mt-8" id="keyboard">
+            <!-- Keyboard will be generated by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Surprise Section -->
+    <div id="surprise-container" class="flex flex-col items-center p-8 text-center text-gray-800 hidden">
+        <h1 class="font-['Pacifico'] text-5xl md:text-7xl text-white mb-6 animate-pulse drop-shadow-md">Happy Birthday!</h1>
+        <p class="text-xl md:text-2xl text-white mb-8 max-w-2xl drop-shadow-sm">I'm so glad you solved the puzzle. This little website is just for you. Hope your birthday is as amazing as you are!</p>
+
+        <div class="grid md:grid-cols-2 gap-8 w-full max-w-6xl">
+            <!-- Section for Photos -->
+            <div class="bg-white p-6 rounded-xl shadow-lg border-2 border-pink-300 transform transition-transform hover:scale-105">
+                <h2 class="text-3xl font-bold text-pink-500 mb-4 font-['Pacifico']">Memories</h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <!-- Photo 1 has been updated with the link you provided -->
+                    <img src="https://i.pinimg.com/736x/18/8f/dd/188fdd840e082e4f353e91a0bddbad31.jpg" alt="Memory Photo 1" class="rounded-lg shadow-md w-full h-auto">
+                    <img src="https://placehold.co/300x300/f3f3f3/7e7e7e?text=Photo+2" alt="Memory Photo 2" class="rounded-lg shadow-md w-full h-auto">
+                    <img src="https://placehold.co/300x300/e9e9e9/7e7e7e?text=Photo+3" alt="Memory Photo 3" class="rounded-lg shadow-md w-full h-auto">
+                    <img src="https://placehold.co/300x300/f3f3f3/7e7e7e?text=Photo+4" alt="Memory Photo 4" class="rounded-lg shadow-md w-full h-auto">
+                    <img src="https://placehold.co/300x300/e9e9e9/7e7e7e?text=Photo+5" alt="Memory Photo 5" class="rounded-lg shadow-md w-full h-auto">
+                    <img src="https://placehold.co/300x300/f3f3f3/7e7e7e?text=Photo+6" alt="Memory Photo 6" class="rounded-lg shadow-md w-full h-auto">
+                </div>
+            </div>
+
+            <!-- Section for Video -->
+            <div class="bg-white p-6 rounded-xl shadow-lg border-2 border-pink-300 transform transition-transform hover:scale-105">
+                <h2 class="text-3xl font-bold text-pink-500 mb-4 font-['Pacifico']">A Special Message</h2>
+                <!-- Video embed code has been updated to your Vimeo video -->
+                <div class="aspect-w-16 aspect-h-9 w-full">
+                    <iframe src="https://player.vimeo.com/video/1117478198?badge=0&amp;autopause=0&amp;player_id=0&amp;app_id=58479" width="360" height="640" frameborder="0" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" referrerpolicy="strict-origin-when-cross-origin" title="nD-BO__oD8jeJ1do"></iframe>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 bg-white p-6 rounded-xl shadow-lg border-2 border-pink-300 transform transition-transform hover:scale-105 w-full max-w-6xl">
+            <h2 class="text-3xl font-bold text-pink-500 mb-4 font-['Pacifico']">A Message from Me</h2>
+            <p class="text-lg md:text-xl text-gray-700">
+                Happy Birthday, [Friend's Name]! I wanted to do something special for you this year. I'm so grateful for your friendship and for all the joy you bring into my life. I hope this next year is filled with even more laughter, adventure, and happiness.
+            </p>
+            <!-- Feel free to add more personalized text here! -->
+        </div>
+    </div>
+
+    <!-- Modal Pop-up -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-3xl font-bold text-pink-600 mb-4">You Solved It!</h2>
+            <p class="text-lg text-gray-700 mb-6">Congratulations! You are officially awesome. Now, click below for a surprise!</p>
+            <button id="surprise-button" class="px-6 py-3 bg-pink-500 text-white font-bold rounded-full shadow-lg hover:bg-pink-600 transition-colors transform hover:scale-105">
+                Click Here for a Surprise!
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Wordle Logic ---
+            const SECRET_WORD = 'BIRTH'; // <<-- CHANGE THIS WORD TO YOUR DESIRED SECRET WORD (MUST BE 5 LETTERS)
+            const WORD_LENGTH = SECRET_WORD.length;
+            const MAX_GUESSES = 6;
+            let currentGuess = '';
+            let currentRow = 0;
+            let isGameOver = false;
+
+            const grid = document.getElementById('grid');
+            const keyboard = document.getElementById('keyboard');
+            const modal = document.getElementById('modal');
+            const surpriseButton = document.getElementById('surprise-button');
+            const wordleContainer = document.getElementById('wordle-container');
+            const surpriseContainer = document.getElementById('surprise-container');
+
+            // Set CSS variable for dynamic grid layout
+            grid.style.setProperty('--word-length', WORD_LENGTH);
+
+            // Initialize the grid dynamically based on WORD_LENGTH
+            for (let i = 0; i < MAX_GUESSES * WORD_LENGTH; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                grid.appendChild(cell);
+            }
+
+            // Keyboard layout is hardcoded for precise styling
+            keyboard.innerHTML = `
+                <div class="keyboard-row">
+                    <button class="key">Q</button><button class="key">W</button><button class="key">E</button><button class="key">R</button><button class="key">T</button><button class="key">Y</button><button class="key">U</button><button class="key">I</button><button class="key">O</button><button class="key">P</button>
+                </div>
+                <div class="keyboard-row">
+                    <button class="key">A</button><button class="key">S</button><button class="key">D</button><button class="key">F</button><button class="key">G</button><button class="key">H</button><button class="key">J</button><button class="key">K</button><button class="key">L</button>
+                </div>
+                <div class="keyboard-row">
+                    <button class="key enter min-w-[65px]">ENTER</button>
+                    <button class="key">Z</button><button class="key">X</button><button class="key">C</button><button class="key">V</button><button class="key">B</button><button class="key">N</button><button class="key">M</button>
+                    <button class="key backspace min-w-[65px]">BACKSPACE</button>
+                </div>
+            `;
+            
+            keyboard.querySelectorAll('.key').forEach(button => {
+                button.addEventListener('click', () => handleKey(button.textContent));
+            });
+            
+            function handleKey(key) {
+                if (isGameOver) return;
+
+                if (key === 'ENTER') {
+                    if (currentGuess.length !== WORD_LENGTH) {
+                        const currentRowStart = currentRow * WORD_LENGTH;
+                        const rowCells = [];
+                        for (let i = 0; i < WORD_LENGTH; i++) {
+                            rowCells.push(grid.children[currentRowStart + i]);
+                        }
+                        rowCells[0].parentNode.classList.add('shake-animation');
+                        setTimeout(() => rowCells[0].parentNode.classList.remove('shake-animation'), 500);
+                        return;
+                    }
+                    checkGuess();
+                } else if (key === 'BACKSPACE') {
+                    currentGuess = currentGuess.slice(0, -1);
+                } else if (currentGuess.length < WORD_LENGTH && key.length === 1) {
+                    currentGuess += key;
+                }
+                updateGrid();
+            }
+
+            function updateGrid() {
+                const rowStart = currentRow * WORD_LENGTH;
+                for (let i = 0; i < WORD_LENGTH; i++) {
+                    const cell = grid.children[rowStart + i];
+                    cell.textContent = currentGuess[i] || '';
+                    cell.style.borderColor = currentGuess[i] ? '#565758' : '#3a3a3c';
+                }
+            }
+
+            function checkGuess() {
+                const guessArr = currentGuess.split('');
+                const secretArr = SECRET_WORD.split('');
+                const rowStart = currentRow * WORD_LENGTH;
+                
+                let evaluation = [];
+                let secretCopy = [...secretArr];
+
+                // First pass: Find correct matches
+                for (let i = 0; i < WORD_LENGTH; i++) {
+                    if (guessArr[i] === secretCopy[i]) {
+                        evaluation[i] = 'correct';
+                        secretCopy[i] = null;
+                    }
+                }
+
+                // Second pass: Find present and absent matches
+                for (let i = 0; i < WORD_LENGTH; i++) {
+                    if (evaluation[i] !== 'correct') {
+                        const letterIndex = secretCopy.indexOf(guessArr[i]);
+                        if (letterIndex !== -1) {
+                            evaluation[i] = 'present';
+                            secretCopy[letterIndex] = null;
+                        } else {
+                            evaluation[i] = 'absent';
+                        }
+                    }
+                }
+
+                evaluation.forEach((state, i) => {
+                    const cell = grid.children[rowStart + i];
+                    setTimeout(() => {
+                        cell.classList.add(state);
+                        updateKeyboard(guessArr[i], state);
+                    }, i * 300);
+                });
+
+                if (currentGuess === SECRET_WORD) {
+                    isGameOver = true;
+                    setTimeout(() => showModal(), (WORD_LENGTH * 300) + 500);
+                } else if (currentRow === MAX_GUESSES - 1) {
+                    isGameOver = true;
+                    setTimeout(() => showModal(), (WORD_LENGTH * 300) + 500);
+                }
+
+                currentRow++;
+                currentGuess = '';
+            }
+
+            function updateKeyboard(key, state) {
+                const buttons = Array.from(keyboard.querySelectorAll('.key'));
+                const button = buttons.find(btn => btn.textContent === key);
+                if (button) {
+                    if (state === 'correct') {
+                        button.classList.add('correct');
+                    } else if (state === 'present' && !button.classList.contains('correct')) {
+                        button.classList.add('present');
+                    } else if (state === 'absent' && !button.classList.contains('correct') && !button.classList.contains('present')) {
+                        button.classList.add('absent');
+                    }
+                }
+            }
+
+            // Keyboard event listener for desktop
+            document.addEventListener('keydown', (e) => {
+                const key = e.key.toUpperCase();
+                if (key.length === 1 && key.match(/[A-Z]/)) {
+                    handleKey(key);
+                } else if (key === 'ENTER') {
+                    handleKey('ENTER');
+                } else if (key === 'BACKSPACE') {
+                    handleKey('BACKSPACE');
+                }
+            });
+
+            // --- Surprise Logic ---
+            function showModal() {
+                modal.style.display = 'flex';
+                createConfetti();
+            }
+
+            function createConfetti() {
+                const confettiContainer = document.createElement('div');
+                confettiContainer.className = 'confetti-container';
+                document.body.appendChild(confettiContainer);
+                for (let i = 0; i < 50; i++) {
+                    const confetti = document.createElement('div');
+                    confetti.className = 'confetti';
+                    confetti.style.left = `${Math.random() * 100}vw`;
+                    confetti.style.animationDelay = `${Math.random() * 2}s`;
+                    confetti.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 70%)`;
+                    confettiContainer.appendChild(confetti);
+                }
+            }
+
+            surpriseButton.addEventListener('click', () => {
+                modal.style.display = 'none';
+                wordleContainer.style.opacity = '0';
+                setTimeout(() => {
+                    wordleContainer.classList.add('hidden');
+                    surpriseContainer.style.display = 'flex';
+                    surpriseContainer.style.opacity = '1';
+                }, 1000);
+            });
+        });
+    </script>
+
+</body>
+</html>
